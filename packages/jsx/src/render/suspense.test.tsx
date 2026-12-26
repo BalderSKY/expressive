@@ -586,6 +586,41 @@ describe('suspense and recovery', () => {
     await until(() => expect(done).toHaveBeenCalled());
   });
 
+  it('will show the fallback of content which suspends again once loaded', async () => {
+    const [Lazy, loaded] = lazy();
+    let open!: () => void;
+    let data: Promise<void> | undefined = new Promise<void>((resolve) => (open = resolve)).then(() => void (data = undefined));
+
+    const Waits = () => {
+      if (data) throw data;
+      return <b>data</b>;
+    };
+
+    class Shell extends Component {
+      fallback = <i>loading</i>;
+    }
+
+    class App extends Component {
+      page = 'a';
+
+      render() {
+        return this.page == 'a' ? <p>A</p> : <Shell><Lazy /></Shell>;
+      }
+    }
+
+    const [app, root] = mount(App);
+
+    pending(() => (app.page = 'b'));
+    await until(() => expect(Lazy).toHaveBeenCalled());
+    expect(root.textContent).toBe('A');
+
+    loaded.resolve(() => <Waits />);
+    await until(() => expect(root.textContent).toBe('loading'));
+
+    open();
+    await until(() => expect(root.textContent).toBe('data'));
+  });
+
   it('will replace content still waiting off the page with another element', async () => {
     const [Lazy] = lazy();
 
