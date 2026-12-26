@@ -1,13 +1,15 @@
 import { STAGES, type Mdx } from './mdx';
 
-/** The page leaves, then the next rises in, over a frame that holds still. */
+/** The page leaves, then the next rises in, over a frame that holds still. Layered, so any style of a site's own wins. */
 const LOOK = `
-::view-transition { pointer-events: none; background: var(--mdx-paper); }
-::view-transition-old(root) { animation: mdx-leave 90ms ease-in both; }
-::view-transition-new(root) { animation: mdx-enter 240ms 70ms cubic-bezier(0.2, 0, 0, 1) both; }
-::view-transition-group(mdx-here) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
-@keyframes mdx-leave { to { opacity: 0; } }
-@keyframes mdx-enter { from { opacity: 0; transform: translateY(10px); } }
+@layer mdx {
+  ::view-transition { pointer-events: none; background: var(--mdx-paper); }
+  ::view-transition-old(root) { animation: mdx-leave 90ms ease-in both; }
+  ::view-transition-new(root) { animation: mdx-enter 240ms 70ms cubic-bezier(0.2, 0, 0, 1) both; }
+  ::view-transition-group(mdx-here) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  @keyframes mdx-leave { to { opacity: 0; } }
+  @keyframes mdx-enter { from { opacity: 0; transform: translateY(10px); } }
+}
 `;
 
 /** The browser draws nothing meanwhile, so a page that needs longer to show is not animated. */
