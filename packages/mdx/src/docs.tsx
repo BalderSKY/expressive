@@ -163,7 +163,9 @@ export class Docs extends Prose {
         ) : (
           <>
             <strong>On this page</strong>
-            <Toc entries={toc} />
+            <div _entries>
+              <Toc entries={toc} />
+            </div>
           </>
         )}
       </nav>
@@ -265,7 +267,8 @@ export class Docs extends Prose {
 
 style(Docs, ($) => ({
   _Contents: {
-    _strong: { display: 'block', marginBottom: 8, fontWeight: 600 }
+    _strong: { display: 'block', marginBottom: 8, fontWeight: 600 },
+    _entries: { viewTransitionName: 'mdx-entries' }
   },
   _Links: { _tools: { row: 8 } },
   _Layout: {
@@ -386,6 +389,7 @@ style(Docs, ($) => ({
       $narrow: { top: 56 }
     },
     _beside: {
+      viewTransitionName: 'mdx-toc',
       gridColumn: 3,
       position: 'sticky',
       top: 0,

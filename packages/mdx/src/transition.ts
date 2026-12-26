@@ -15,8 +15,10 @@ const look = (way: 1 | -1) => `
   ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
   ::view-transition-old(root) { animation: mdx-leave 300ms cubic-bezier(0.4, 0, 0.2, 1) both; }
   ::view-transition-new(root) { animation: mdx-enter 300ms cubic-bezier(0.4, 0, 0.2, 1) both; }
-  @keyframes mdx-leave { 30% { opacity: 0; } to { opacity: 0; transform: translateX(calc(var(--mdx-way) * -30px)); } }
-  @keyframes mdx-enter { from { opacity: 0; transform: translateX(calc(var(--mdx-way) * 30px)); } 30% { opacity: 0; } }
+  ::view-transition-old(mdx-entries) { --mdx-way: 0; animation: mdx-leave 300ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+  ::view-transition-new(mdx-entries) { --mdx-way: 0; animation: mdx-enter 300ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+  @keyframes mdx-leave { 30% { opacity: 0; } to { opacity: 0; transform: translateX(calc(var(--mdx-way) * -20px)); } }
+  @keyframes mdx-enter { from { opacity: 0; transform: translateX(calc(var(--mdx-way) * 20px)); } 30% { opacity: 0; } }
 }
 `;
 
