@@ -228,8 +228,9 @@ declare namespace Type {
      *
      * Absent from every registration covering a class, its writes are refused.
      * An insert is refused unless the row it would write matches the filter - nothing is filled.
-     * An update may write a property the filter names only with a value matching it. Runs synchronously; a returned promise fails the request, and what it throws reaches the caller as thrown.
+     * An update may write a property the filter names only with a value matching it.
      * An upsert that updates on conflict is asked for `"update"` as well.
+     * Runs synchronously; a returned promise fails the request, and what it throws reaches the caller as thrown.
      */
     write?: (op: "insert" | "update" | "delete") => Rule<T>;
 
