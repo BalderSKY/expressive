@@ -1,10 +1,7 @@
-import { Component, Model, ref, set } from '@expressive/mvc';
+import { Component, Model, set } from '@expressive/mvc';
+import { Layout } from '@expressive/ui';
 import { Columns2, ExternalLink, PanelLeftOpen, RotateCw, Rows2 } from 'lucide-react';
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactNode,
-} from 'react';
+import type { ReactNode } from 'react';
 
 import { EXAMPLE_LABELS, examples } from '@/routes/examples/loader';
 
@@ -22,23 +19,7 @@ export default class Example extends Component {
   file = '';
   runs = 0;
   stacked = false;
-  ratio = 50;
-  dragging = false;
   media = new MediaQuery({ query: '(max-width: 639px)' });
-
-  layout = ref<HTMLDivElement>((el) => {
-    // Hold Ctrl and two-finger swipe to nudge split
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      const delta =
-        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      this.ratio = Math.min(80, Math.max(20, this.ratio - delta * 0.05));
-    };
-
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  });
 
   get files() {
     return Object.keys(examples[this.name]).sort(
@@ -67,82 +48,42 @@ export default class Example extends Component {
     this.stacked = !this.stacked;
   }
 
-  grab(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
-
-    event.preventDefault();
-    const rect = event.currentTarget.parentElement!.getBoundingClientRect();
-    const pointerId = event.pointerId;
-
-    this.dragging = true;
-
-    const move = (e: globalThis.PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      e.preventDefault();
-      const pct = this.stacked
-        ? ((e.clientY - rect.top) / rect.height) * 100
-        : ((e.clientX - rect.left) / rect.width) * 100;
-      this.ratio = Math.min(80, Math.max(20, pct));
-    };
-    const up = (e: globalThis.PointerEvent) => {
-      if (e.pointerId !== pointerId) return;
-      this.dragging = false;
-      document.removeEventListener('pointermove', move);
-      document.removeEventListener('pointerup', up);
-      document.removeEventListener('pointercancel', up);
-    };
-
-    document.addEventListener('pointermove', move, { passive: false });
-    document.addEventListener('pointerup', up);
-    document.addEventListener('pointercancel', up);
-  }
-
-  adjust(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const step = event.shiftKey ? 10 : 2;
-
-    const decrease = this.stacked ? 'ArrowUp' : 'ArrowLeft';
-    const increase = this.stacked ? 'ArrowDown' : 'ArrowRight';
-
-    if (event.key === decrease) this.ratio = Math.max(20, this.ratio - step);
-    else if (event.key === increase)
-      this.ratio = Math.min(80, this.ratio + step);
-    else if (event.key === 'Home') this.ratio = 20;
-    else if (event.key === 'End') this.ratio = 80;
-    else return;
-
-    event.preventDefault();
-  }
-
   render() {
-    const { layout, name, narrow, runs, showPreview, stacked } = this;
+    const { name, narrow, runs, showPreview, stacked } = this;
 
     return (
-      <div
-        ref={layout}
-        style={{ flexDirection: narrow || stacked ? 'column' : 'row' }}
-        className="relative flex h-full min-h-0 overflow-hidden rounded-lg border border-fd-border bg-fd-background">
-        <SourcePanel />
-        {!narrow && <Divider />}
-        <div
-          className="relative min-h-0 min-w-0 flex-1"
-          style={{ display: showPreview ? undefined : 'none' }}>
-          <Frame key={runs} name={name} />
-          <Actions />
-        </div>
-        {!narrow && <SplitSwitcher />}
+      <div className="h-full min-h-0 max-sm:*:flex! max-sm:*:flex-col max-sm:*:gap-2 max-sm:[&_[role=separator]]:hidden [--ui-accent:var(--accent)] [--ui-highlight:var(--accent-light)]">
+        <Split direction={stacked ? 'column' : 'row'}>
+          <SourcePanel />
+          <div className={`${PANEL} flex-1`} style={{ display: showPreview ? undefined : 'none' }}>
+            <Frame key={runs} name={name} />
+            <Actions />
+            {!narrow && <SplitSwitcher />}
+          </div>
+        </Split>
       </div>
     );
   }
 }
 
+class Split extends Layout {
+  min = 120;
+
+  // React's JSX types reject a required `render` argument, as `Layout` has.
+  render(props: { children?: ReactNode } = {}) {
+    return super.render(props);
+  }
+}
+
+const PANEL =
+  'relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-fd-border bg-fd-background';
+
 function SourcePanel() {
-  const { file, files, is, name, narrow, ratio, showSource } = Example.get();
+  const { file, files, is, name, narrow, showSource } = Example.get();
   const active = file || files[0];
 
   return (
-    <div
-      className="flex min-h-0 min-w-0 flex-col"
-      style={{ flex: !narrow ? `0 0 ${ratio}%` : showSource ? '1' : 'none' }}>
+    <div className={PANEL} style={{ flex: showSource ? '1' : 'none' }}>
       <div className="flex h-10 shrink-0 items-center border-b border-fd-border pr-1">
         <NavigationButton />
         <div className="flex h-full min-w-0 flex-1 overflow-x-auto px-2 [scrollbar-width:none]">
@@ -220,56 +161,12 @@ function Action({
   );
 }
 
-function Divider() {
-  const { adjust, dragging, grab, ratio, stacked } = Example.get();
-
-  return (
-    <div
-      role="separator"
-      aria-label="Resize source and preview panels"
-      aria-orientation={stacked ? 'horizontal' : 'vertical'}
-      aria-valuemin={20}
-      aria-valuemax={80}
-      aria-valuenow={Math.round(ratio)}
-      tabIndex={0}
-      className={`group relative z-10 shrink-0 touch-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-fd-ring ${
-        stacked
-          ? '-my-4 h-11 w-full cursor-row-resize'
-          : '-mx-4 h-full w-11 cursor-col-resize'
-      }`}
-      onPointerDown={grab}
-      onKeyDown={adjust}>
-      <span
-        className={`pointer-events-none absolute bg-fd-border transition-colors group-hover:bg-fd-primary group-focus-visible:bg-fd-primary ${
-          stacked
-            ? 'inset-x-0 top-1/2 h-px -translate-y-1/2'
-            : 'inset-y-0 left-1/2 w-px -translate-x-1/2'
-        }`}
-      />
-      <span
-        className={`pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full border border-fd-border bg-fd-background shadow-sm transition-colors group-hover:border-fd-primary group-focus-visible:border-fd-primary ${
-          stacked ? 'h-1.5 w-12' : 'h-12 w-1.5'
-        }`}
-      />
-      {dragging && (
-        <div
-          className={`fixed inset-0 z-50 ${
-            stacked ? 'cursor-row-resize' : 'cursor-col-resize'
-          }`}
-        />
-      )}
-    </div>
-  );
-}
-
 function SplitSwitcher() {
-  const { ratio, stacked, toggleSplit } = Example.get();
+  const { stacked, toggleSplit } = Example.get();
   const label = stacked ? 'Split panels vertically' : 'Split panels horizontally';
 
   return (
-    <div
-      className="absolute right-2 z-20 flex rounded-md border border-fd-border bg-fd-background p-0.5 shadow-sm"
-      style={{ top: stacked ? `calc(${ratio}% + 1.25rem)` : '0.5rem' }}>
+    <div className="absolute top-2 right-2 flex rounded-md border border-fd-border bg-fd-background p-0.5 shadow-sm">
       <button
         type="button"
         aria-label={label}

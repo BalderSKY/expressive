@@ -20,6 +20,7 @@ export default defineConfig({
     __PACKAGES__: JSON.stringify(publishedVersions()),
   },
   optimizeDeps: {
+    exclude: ['@expressive/ui'],
     include: [
       'lucide-react',
       'next-themes',
