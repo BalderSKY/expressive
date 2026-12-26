@@ -38,13 +38,23 @@ export function scrolls(mdx: Mdx) {
   const keep = () => {
     const key = entry();
 
-    if (router.is.navigating) {
+    /** The page shown is not that of the entry traveled to. */
+    if (traveled && router.is.navigating) {
       RETURNS.get(mdx.is)?.();
       return;
     }
 
     last = scrollY;
     if (key) left.set(key, last);
+  };
+
+  /** Again once what surrounds the page is in place, which moves it. */
+  const restore = (y: number) => {
+    scrollTo(0, y);
+
+    setTimeout(() => {
+      if (scrollY != y && !router.is.navigating) scrollTo(0, y);
+    });
   };
 
   const scroll = () => {
@@ -68,7 +78,11 @@ export function scrolls(mdx: Mdx) {
       back = here ? left.get(entry()) : undefined;
 
       if (back === undefined) RETURNS.delete(mdx.is);
-      else RETURNS.set(mdx.is, pin);
+      else {
+        RETURNS.set(mdx.is, pin);
+        /** A frame can come before the browser tells of its scroll. */
+        requestAnimationFrame(() => RETURNS.get(mdx.is)?.());
+      }
     };
 
     addEventListener('popstate', travel);
@@ -81,22 +95,25 @@ export function scrolls(mdx: Mdx) {
 
   mdx.get(() =>
     router.get(({ hash, path, navigating }) => {
+      if (navigating) return;
+
       const page = trim(path);
-
-      if (navigating || (page == shown && hash == at)) return;
-
+      const same = page == shown && hash == at;
       const moved = shown !== undefined && (page != shown || !!hash);
       const native = traveled == path + hash;
 
+      traveled = '';
+      RETURNS.delete(mdx.is);
+
+      if (same) return;
+
       shown = page;
       at = hash;
-      traveled = '';
       waiting = false;
 
-      if (native && back !== undefined) scrollTo(0, back);
+      if (native && back !== undefined) restore(back);
       else if (moved && !native) scroll();
 
-      RETURNS.delete(mdx.is);
       keep();
     })
   );

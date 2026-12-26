@@ -218,8 +218,16 @@ it.each([
 );
 
 it('will animate Back to a page left from here, the other way', async () => {
-  const navigation = { currentEntry: { key: '1' } };
-  const move = vi.fn();
+  const navigation = {
+    currentEntry: {
+      get key() {
+        return location.pathname;
+      }
+    }
+  };
+  const move = vi.fn((_x: number, y: number) => {
+    vi.stubGlobal('scrollY', y);
+  });
   const at = (y: number) => {
     vi.stubGlobal('scrollY', y);
     dispatchEvent(new Event('scroll'));
@@ -230,13 +238,10 @@ it('will animate Back to a page left from here, the other way', async () => {
   vi.stubGlobal('innerHeight', -900);
   at(400);
   router.go('/docs/b');
-  await settle(10);
-  navigation.currentEntry.key = '2';
   await settle(100);
   at(70);
   move.mockClear();
 
-  navigation.currentEntry.key = '1';
   vi.stubGlobal('scrollY', 400);
   travelTo('/docs/a');
   await settle(100);

@@ -189,6 +189,40 @@ describe('with the Navigation API', () => {
     ]);
   });
 
+  it('will return to where a page was left though it moves as it is placed', async () => {
+    let placed = false;
+
+    top.mockImplementation((_x: number, y: number) => {
+      move(y == 500 && !placed ? 541 : y);
+      placed ||= y == 500;
+    });
+    await travel('1', '/docs/a', 500);
+    expect(scrollY).toBe(500);
+  });
+
+  it('will remember how far a reader went while the next page loads', async () => {
+    router.navigating = true;
+    await settle();
+    move(200);
+    router.navigating = false;
+    await settle();
+    await travel('1', '/docs/a', 500);
+    top.mockClear();
+    await travel('2', '/docs/b', 200);
+    expect(top).toHaveBeenLastCalledWith(0, 200);
+  });
+
+  it('will keep the page shown where it is in a frame before the browser tells of its scroll', async () => {
+    let frame!: () => void;
+
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frame = run));
+    navigation.currentEntry.key = '1';
+    travelTo('/docs/a');
+    vi.stubGlobal('scrollY', 500);
+    frame();
+    expect(top.mock.calls).toEqual([[0, 70]]);
+  });
+
   it('will let a reader scroll while the page returned to loads', async () => {
     await travel('1', '/docs/a', 90);
     expect(top.mock.calls).toEqual([[0, 500]]);
