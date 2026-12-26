@@ -1,14 +1,22 @@
-import { STAGES, type Mdx } from './mdx';
+import type { Component } from '@expressive/mvc';
 
-/** The page leaves, then the next rises in, over a frame that holds still. Layered, so any style of a site's own wins. */
-const LOOK = `
+import { STAGES, type Mdx } from './mdx';
+import { pagesOf } from './pages';
+import { RETURNS, trim } from './scroll';
+
+/**
+ * The page leaves to one side as the next comes in from the other, over a frame that holds still.
+ * Layered, so any style of a site's own wins.
+ */
+const look = (way: 1 | -1) => `
 @layer mdx {
+  :root { --mdx-way: ${way}; }
   ::view-transition { pointer-events: none; background: var(--mdx-paper); }
-  ::view-transition-old(root) { animation: mdx-leave 90ms ease-in both; }
-  ::view-transition-new(root) { animation: mdx-enter 240ms 70ms cubic-bezier(0.2, 0, 0, 1) both; }
-  ::view-transition-group(mdx-here) { animation-duration: 280ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
-  @keyframes mdx-leave { to { opacity: 0; } }
-  @keyframes mdx-enter { from { opacity: 0; transform: translateY(10px); } }
+  ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  ::view-transition-old(root) { animation: mdx-leave 300ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+  ::view-transition-new(root) { animation: mdx-enter 300ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+  @keyframes mdx-leave { 30% { opacity: 0; } to { opacity: 0; transform: translateX(calc(var(--mdx-way) * -30px)); } }
+  @keyframes mdx-enter { from { opacity: 0; transform: translateX(calc(var(--mdx-way) * 30px)); } 30% { opacity: 0; } }
 }
 `;
 
@@ -18,7 +26,26 @@ const PATIENCE = 150;
 /** Hold each page navigated to until the browser has a picture of the one it replaces, and animate between them. */
 export function transitions(mdx: Mdx) {
   const { router } = mdx;
+  let from = '';
   let traveled: string | undefined;
+
+  /** One not listed, such as a post, is after those that are. */
+  const place = (path: string) => {
+    const { path: base, children } = mdx.is as Mdx & {
+      children?: Component.Node;
+    };
+    const at = pagesOf(children, trim(base).replace(/^\/$/, '')).findIndex(
+      (page) => trim(page.path + '/') == trim(path)
+    );
+
+    return at < 0 ? Infinity : at;
+  };
+
+  mdx.get(() =>
+    router.get(({ navigating, path }) => {
+      if (!navigating) from = path;
+    })
+  );
 
   mdx.get(() => {
     const travel = () => (traveled = location.pathname);
@@ -29,8 +56,9 @@ export function transitions(mdx: Mdx) {
 
   STAGES.set(mdx.is, (page, show) => {
     const { navigating, path } = router.is;
+    const pin = RETURNS.get(mdx.is);
     /** The browser scrolls as it travels, which it can't on a page held back. */
-    const native = traveled == path;
+    const native = traveled == path && !pin;
 
     traveled = undefined;
 
@@ -41,6 +69,8 @@ export function transitions(mdx: Mdx) {
       matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return;
+
+    pin?.();
 
     const landed = new Promise<boolean>((resolve) => {
       router.set('navigating', () => {
@@ -57,10 +87,10 @@ export function transitions(mdx: Mdx) {
     });
 
     return new Promise<void>((open) => {
-      const look = document.createElement('style');
+      const style = document.createElement('style');
 
-      look.textContent = LOOK;
-      document.head.prepend(look);
+      style.textContent = look(place(path) < place(from) ? -1 : 1);
+      document.head.prepend(style);
 
       const view = document.startViewTransition(async () => {
         open();
@@ -72,7 +102,7 @@ export function transitions(mdx: Mdx) {
         if (!(await Promise.race([landed, late]))) view.skipTransition();
       });
 
-      const done = () => look.remove();
+      const done = () => style.remove();
 
       view.ready.catch(() => {});
       view.finished.then(done, done);

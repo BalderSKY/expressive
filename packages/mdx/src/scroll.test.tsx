@@ -4,9 +4,15 @@ import { Component } from '@expressive/mvc';
 import { render } from '@expressive/dom';
 import { Route } from '@expressive/dev';
 import { BrowserRouter } from '@expressive/router';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Compiled, Prose } from '.';
+
+/** As the browser does, past the router's own patch of `history`. */
+const travelTo = (path: string) => {
+  History.prototype.replaceState.call(history, null, '', path);
+  dispatchEvent(new PopStateEvent('popstate'));
+};
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 const page = (id: string) => () => (
@@ -91,8 +97,7 @@ it('will leave Back to the browser', async () => {
   await settle();
   top.mockClear();
 
-  history.replaceState(null, '', '/docs/a');
-  dispatchEvent(new PopStateEvent('popstate'));
+  travelTo('/docs/a');
   await settle();
   expect(document.querySelector('h2')!.id).toBe('a');
   expect(top).not.toHaveBeenCalled();
@@ -130,4 +135,68 @@ it('will wait for a page still loading to reach its hash', async () => {
   await settle();
   expect(into).toHaveReturnedWith('b');
   expect(top).toHaveBeenCalledTimes(1);
+});
+
+describe('with the Navigation API', () => {
+  const travel = async (key: string, path: string, y: number) => {
+    navigation.currentEntry.key = key;
+    travelTo(path);
+    move(y);
+    await settle();
+  };
+  const move = (y: number) => {
+    vi.stubGlobal('scrollY', y);
+    dispatchEvent(new Event('scroll'));
+  };
+  const navigation = { currentEntry: { key: '1' } };
+
+  beforeEach(async () => {
+    navigation.currentEntry.key = '1';
+    vi.stubGlobal('navigation', navigation);
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(
+      9000
+    );
+    top.mockImplementation((_x: number, y: number) => {
+      if (y != scrollY) move(y);
+    });
+    move(500);
+    router.go('/docs/b');
+    navigation.currentEntry.key = '2';
+    await settle();
+    expect(scrollY).toBe(0);
+    move(70);
+    top.mockClear();
+  });
+
+  afterEach(() => {
+    top.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it('will keep the page shown where it is on Back, then return to where the last was left', async () => {
+    await travel('1', '/docs/a', 500);
+    expect(document.querySelector('h2')!.id).toBe('a');
+    expect(top.mock.calls).toEqual([
+      [0, 70],
+      [0, 500]
+    ]);
+
+    top.mockClear();
+    await travel('2', '/docs/b', 70);
+    expect(top.mock.calls).toEqual([
+      [0, 500],
+      [0, 70]
+    ]);
+  });
+
+  it('will let a reader scroll while the page returned to loads', async () => {
+    await travel('1', '/docs/a', 90);
+    expect(top.mock.calls).toEqual([[0, 500]]);
+  });
+
+  it('will leave the browser to return to a page not left from here, or outside the section', async () => {
+    await travel('9', '/docs/a', 300);
+    await travel('1', '/elsewhere', 20);
+    expect(top).not.toHaveBeenCalled();
+  });
 });

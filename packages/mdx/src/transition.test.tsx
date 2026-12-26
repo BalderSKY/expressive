@@ -8,6 +8,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { Compiled, Prose } from '.';
 
+/** As the browser does, past the router's own patch of `history`. */
+const travelTo = (path: string) => {
+  History.prototype.replaceState.call(history, null, '', path);
+  dispatchEvent(new PopStateEvent('popstate'));
+};
+
 const settle = (time = 40) =>
   new Promise((resolve) => setTimeout(resolve, time));
 const page = (id: string) => () => (
@@ -51,13 +57,14 @@ function lazy(id: string) {
 }
 
 const [B, C, D] = [page('b'), lazy('c'), lazy('d')];
-const A = page('a');
+const [A, X] = [page('a'), page('x')];
 
 const log: string[] = [];
 const ids = () => prose.toc.map(({ id }) => id);
 const moving = () =>
   document.head.firstElementChild?.textContent?.includes('view-transition');
 
+const ways: (string | undefined)[] = [];
 let contents: string[];
 let styled: boolean;
 let started = 0;
@@ -77,6 +84,11 @@ beforeEach(async () => {
         log.push('from ' + text());
         contents = ids();
         styled = !!moving();
+        ways.push(
+          /--mdx-way: (-?1)/.exec(
+            document.head.firstElementChild!.textContent!
+          )?.[1]
+        );
         return update();
       });
 
@@ -100,6 +112,7 @@ beforeEach(async () => {
         <Route to="b" as={B} label="B" />
         <Route to="c" as={C} label="C" />
         <Route to="w" as={Waits} label="W" />
+        <Route to=":any" as={X} />
         <Route to="more">
           <Route to="d" as={D} label="D" />
         </Route>
@@ -113,6 +126,7 @@ beforeEach(async () => {
 afterEach(() => {
   unmount();
   log.length = 0;
+  ways.length = 0;
   started = 0;
   vi.unstubAllGlobals();
   delete (document as any).startViewTransition;
@@ -177,8 +191,7 @@ it('will leave Back to the browser, which scrolls', async () => {
   await settle(100);
   expect(started).toBe(1);
 
-  history.replaceState(null, '', '/docs/a');
-  dispatchEvent(new PopStateEvent('popstate'));
+  travelTo('/docs/a');
   await settle(100);
   expect(text()).toBe('Aa /docs/a');
   expect(started).toBe(1);
@@ -186,6 +199,54 @@ it('will leave Back to the browser, which scrolls', async () => {
   router.go('/docs/b');
   await settle(100);
   expect(started).toBe(2);
+});
+
+it.each([
+  ['/docs/b', '/docs/more/d', '1'],
+  ['/docs/b', '/docs/a', '-1'],
+  ['/docs/b', '/docs/x', '1'],
+  ['/docs/x', '/docs/b', '-1']
+])(
+  'will move the way its pages are ordered - %s to %s',
+  async (from, to, way) => {
+    router.go(from);
+    await settle(100);
+    router.go(to);
+    await settle(100);
+    expect(ways.at(-1)).toBe(way);
+  }
+);
+
+it('will animate Back to a page left from here, the other way', async () => {
+  const navigation = { currentEntry: { key: '1' } };
+  const move = vi.fn();
+  const at = (y: number) => {
+    vi.stubGlobal('scrollY', y);
+    dispatchEvent(new Event('scroll'));
+  };
+
+  vi.stubGlobal('navigation', navigation);
+  vi.stubGlobal('scrollTo', move);
+  vi.stubGlobal('innerHeight', -900);
+  at(400);
+  router.go('/docs/b');
+  await settle(10);
+  navigation.currentEntry.key = '2';
+  await settle(100);
+  at(70);
+  move.mockClear();
+
+  navigation.currentEntry.key = '1';
+  vi.stubGlobal('scrollY', 400);
+  travelTo('/docs/a');
+  await settle(100);
+  expect(text()).toBe('Aa /docs/a');
+  expect(move.mock.calls).toEqual([
+    [0, 70],
+    [0, 400]
+  ]);
+  expect(started).toBe(2);
+  expect(ways).toEqual(['1', '-1']);
 });
 
 it('will move on when another page is asked for before one shows', async () => {
