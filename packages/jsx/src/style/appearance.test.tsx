@@ -1526,6 +1526,88 @@ describe('conditions', () => {
     ]);
   });
 
+  it('will apply a rule returned by a macro at the base', () => {
+    class Sides extends Style {
+      sneak() { return { _title: { color: 'red' } }; }
+    }
+
+    function Curtains() {
+      return <div><b _title>title</b></div>;
+    }
+
+    Sides.use()(Curtains, { sneak: true });
+
+    const title = place(<Curtains />).querySelector('b')!;
+
+    expect(title.className).toBe('Curtains_title');
+    expect(getComputedStyle(title).color).toBe('red');
+  });
+
+  it('will apply a rule nested in a condition returned by a macro at the base', () => {
+    class Sides extends Style {
+      sneak() { return { ':hover': { _title: { color: 'red' } } }; }
+    }
+
+    function Awning() {
+      return <div><b _title>title</b></div>;
+    }
+
+    Sides.use()(Awning, { sneak: true });
+
+    const root = place(<Awning />);
+    const node = root.querySelector('div')!;
+    const title = root.querySelector('b')!;
+
+    expect(node.className).toBe('Awning-group');
+    expect(title.className).toBe('Awning_title-Awning_hover');
+    expect(rules('Awning')).toEqual([
+      ':where(.Awning-group:hover) .Awning_title-Awning_hover { color: red; }'
+    ]);
+  });
+
+  it('will keep a rule returned by a macro at the base across inherited styles', () => {
+    class Sides extends Style {
+      sneak() { return { _title: { color: 'red' } }; }
+    }
+
+    class Paneling extends Component {
+      render() {
+        return <div><b _title>title</b></div>;
+      }
+    }
+
+    class PaintedPaneling extends Paneling {}
+
+    Sides.use()(Paneling, { sneak: true });
+    style(PaintedPaneling, { color: 'blue' });
+
+    const root = place(<PaintedPaneling />);
+    const node = root.querySelector('div')!;
+
+    expect(getComputedStyle(node).color).toBe('blue');
+    expect(getComputedStyle(root.querySelector('b')!).color).toBe('red');
+  });
+
+  it('will throw for a subcomponent in a condition returned by a macro at the base', () => {
+    class Card extends Component {
+      Title() {
+        return <h1>title</h1>;
+      }
+
+      render() {
+        return <div><this.Title /></div>;
+      }
+    }
+
+    class Sides extends Style {
+      sneak() { return { ':hover': { _Title: {} } }; }
+    }
+
+    Sides.use()(Card, { sneak: true } as any);
+
+    expect(() => place(<Card />)).toThrow('Subcomponent "_Title" must be at the top of a style() map, not inside a rule or condition.');
+  });
+
   it('will chain ancestor states and media', () => {
     function Menu() {
       return <ul _list><li _item><span _icon /></li></ul>;

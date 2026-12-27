@@ -66,6 +66,7 @@ const ownGroups = new WeakMap<StyleScope, Block>();
 const ancestors = new Map<string, Condition>();
 const chains = new WeakMap<StyleScope, Map<string, Chain>>();
 const contexts = new WeakMap<StyleScope, AppearanceContext>();
+const origins = new WeakMap<StyleScope, StyleScope>();
 const rootScopes = new WeakMap<object, StyleScope>();
 const STYLES = Symbol('@expressive/jsx.styles');
 const entered = new WeakSet<object>();
@@ -177,11 +178,19 @@ function createContext(scope: StyleScope): AppearanceContext {
   const cached = contexts.get(scope);
   if (cached) return cached;
 
+  const [base, nested] = baseToken(scope);
+  let target = scope;
+
+  for (const map of nested)
+    target = createStyleScope(target, map, scope.label)!;
+
+  if (target !== scope) origins.set(target, scope);
+
   const context: AppearanceContext = {
-    scope,
-    base: baseToken(scope),
+    scope: target,
+    base,
     resolve(props, tag) {
-      return resolveAppearance(scope, props, tag);
+      return resolveAppearance(target, props, tag);
     }
   };
 
@@ -193,6 +202,8 @@ function extendContext(parent: AppearanceContext | undefined, maps: readonly Sty
   if (!maps.length) return parent;
 
   let scope = parent?.scope as StyleScope | undefined;
+  if (scope) scope = origins.get(scope) || scope;
+
   const base: Declaration = { ...(scope && bases.get(scope)) };
   const anchors = new Set(scope && groups.get(scope));
 
@@ -247,10 +258,10 @@ function strip(macros: StyleMap, map: StyleMap, when: readonly string[], roots: 
   return rest;
 }
 
-function baseToken(scope: StyleScope) {
+function baseToken(scope: StyleScope): [object | undefined, StyleMap[]] {
   const base = bases.get(scope);
   const anchors = groups.get(scope);
-  if (!base && !anchors) return undefined;
+  if (!base && !anchors) return [undefined, []];
 
   const frame: Frame = { name: scope.label };
   const expansion = expand(scope, base, new Map(), frame);
@@ -261,7 +272,7 @@ function baseToken(scope: StyleScope) {
 
   if (expansion.classes.length) appearance.classes = expansion.classes;
 
-  return createAppearanceToken(appearance);
+  return [createAppearanceToken(appearance), expansion.nested];
 }
 
 function style<T extends object>(type: T, rules: StyleMap, pack?: Pack): T {
